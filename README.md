@@ -62,6 +62,11 @@ dotnet run --project src/ErpIntegrations.Api
 
 ![Swagger de la API](docs/screenshots/swagger.png)
 
+Detalle del endpoint que recibe las órdenes del ERP, con el payload de entrada y
+todos los códigos de respuesta documentados:
+
+![Endpoint de sincronización de órdenes](docs/screenshots/swagger-sync-orders.png)
+
 En modo local sin Docker la API arranca con SQLite (crea el esquema sola). Con Docker
 levanta SQL Server 2022 y aplica `db/schema.sql` y `db/seed.sql` automáticamente.
 
@@ -299,7 +304,12 @@ dotnet format --verify-no-changes     # formato limpio
 | Tests | 49 (31 unitarios + 18 de integración), 100 % en verde |
 | Errores de compilación | 0 |
 | Avisos de compilación | 0 |
-| Cobertura de código | se mide con `dotnet test --collect:"XPlat Code Coverage"` |
+| Cobertura de líneas del código de aplicación | 60,7 % (coverlet, sin contar los ensamblados de test) |
+
+```bash
+# Medir la cobertura
+dotnet test --collect:"XPlat Code Coverage" --results-directory .coverage
+```
 
 ## 🤖 Herramientas de IA utilizadas
 
