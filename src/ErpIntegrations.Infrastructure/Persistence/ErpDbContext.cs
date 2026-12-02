@@ -1,5 +1,5 @@
-using Microsoft.EntityFrameworkCore;
 using ErpIntegrations.Domain.Entities;
+using Microsoft.EntityFrameworkCore;
 
 namespace ErpIntegrations.Infrastructure.Persistence;
 
