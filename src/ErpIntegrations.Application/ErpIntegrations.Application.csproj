@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>12.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>ErpIntegrations.Application</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ErpIntegrations.Domain\ErpIntegrations.Domain.csproj" />
+  </ItemGroup>
+
+  <!--
+    Capa de aplicacion: casos de uso, DTOs y puertos (interfaces).
+    Solo conoce el dominio; la implementacion de los puertos vive en Infrastructure.
+  -->
+
+</Project>
