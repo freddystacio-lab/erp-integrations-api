@@ -81,7 +81,7 @@ levanta SQL Server 2022 y aplica `db/schema.sql` y `db/seed.sql` automáticament
 
 ```bash
 # 1. Clonar
-git clone https://github.com/TU_USUARIO/erp-integrations-api.git
+git clone https://github.com/freddystacio-lab/erp-integrations-api.git
 cd erp-integrations-api
 
 # 2. Levantar SQL Server + API (el esquema y los datos de ejemplo se aplican solos)
@@ -97,7 +97,7 @@ procedures de `db/procedures/` y `db/seed.sql`.
 ### Opción B — sin Docker (modo demo con SQLite)
 
 ```bash
-git clone https://github.com/TU_USUARIO/erp-integrations-api.git
+git clone https://github.com/freddystacio-lab/erp-integrations-api.git
 cd erp-integrations-api
 
 dotnet restore
