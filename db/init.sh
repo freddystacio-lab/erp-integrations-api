@@ -10,4 +10,4 @@ ready=$(run -h -1 -W -Q "SET NOCOUNT ON; SELECT IIF(OBJECT_ID('dbo.DemoInitializ
     echo GO
     cat /db/schema.sql /db/procedures/*.sql /db/seed.sql
     echo 'CREATE TABLE dbo.DemoInitialized (Id int PRIMARY KEY); COMMIT;'
-} | run
+} | run -e
