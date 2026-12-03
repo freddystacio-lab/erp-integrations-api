@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-sql=/opt/mssql-tools18/bin/sqlcmd
+sql=/opt/mssql-tools/bin/sqlcmd
 "$sql" -S sqlserver -U sa -C -b -Q "IF DB_ID('ErpIntegrations') IS NULL CREATE DATABASE ErpIntegrations"
 run() { "$sql" -S sqlserver -U sa -C -b -d ErpIntegrations "$@"; }
 ready=$(run -h -1 -W -Q "SET NOCOUNT ON; SELECT IIF(OBJECT_ID('dbo.DemoInitialized') IS NULL, 0, 1)")

@@ -8,9 +8,9 @@ failed = set()
 class Erp(BaseHTTPRequestHandler):
     def do_GET(self):
         catalog = {
-            "/customers/CLI-DEMO": dict(code="CLI-DEMO", name="Cliente Demo", isActive=True),
-            "/products/SKU-DEMO": dict(sku="SKU-DEMO", name="Servicio Demo",
-                                       listPrice=1990, currency="CLP", isActive=True),
+            "/customers/CLI-DEMO": dict(customerCode="CLI-DEMO", customerName="Cliente Demo", active=True),
+            "/products/SKU-DEMO": dict(sku="SKU-DEMO", description="Servicio Demo",
+                                       listPrice=1990, currency="CLP", active=True),
         }
         data = catalog.get(self.path)
         if data is None:

@@ -14,7 +14,7 @@ services:
       retries: 30
 
   init:
-    image: mcr.microsoft.com/mssql/server:2022-latest
+    image: mcr.microsoft.com/mssql-tools:latest
     depends_on:
       sqlserver:
         condition: service_healthy

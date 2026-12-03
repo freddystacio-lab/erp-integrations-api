@@ -112,6 +112,9 @@ curl -sS http://localhost:8080/api/sync/orders/ACK-2001
 | Primer `ACK-2001` | 201 | El simulador rechaza el primer acuse de cada referencia nueva con prefijo `ACK-`. Queda `Synced` con `acknowledged: false`. |
 | Segundo `ACK-2001` | 200 | Mismo ID, nuevo acuse y estado `Confirmed` persistido |
 
+Con Python 3, `python3 demo/check_http.py` comprueba el reenvío paralelo y la
+recuperación de acuse por HTTP con referencias nuevas en cada ejecución.
+
 Para la entrevista, sigue una referencia desde el POST hasta su línea en SQL.
 La transacción guarda el pedido y sus líneas antes de llamar al ERP. La clave
 única protege ante entregas simultáneas. El receptor del acuse debe aceptar
