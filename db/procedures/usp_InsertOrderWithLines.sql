@@ -8,7 +8,7 @@ CREATE TYPE dbo.OrderLineInput AS TABLE
     ProductId        INT           NOT NULL,
     Quantity         INT           NOT NULL,
     UnitPrice        DECIMAL(18,2) NOT NULL,
-    DiscountPercent  DECIMAL(5,2)  NOT NULL CONSTRAINT DF_OrderLineInput_Discount DEFAULT (0)
+    DiscountPercent  DECIMAL(5,2)  NOT NULL DEFAULT (0)
 );
 GO
 
@@ -57,25 +57,26 @@ BEGIN
         BEGIN TRANSACTION;
 
         -- Idempotencia: si la orden ya fue cargada, se devuelve la existente.
+        SET @OrderId = NULL;
         SELECT @OrderId = Id
         FROM dbo.SalesOrders WITH (UPDLOCK, HOLDLOCK)
         WHERE ExternalRef = @ExternalRef;
 
         IF @OrderId IS NOT NULL
-        {
+        BEGIN
             COMMIT TRANSACTION;
             RETURN;
         END;
 
         IF NOT EXISTS (SELECT 1 FROM dbo.Customers WHERE Id = @CustomerId)
-        {
+        BEGIN
             RAISERROR('El cliente %d no existe en dbo.Customers.', 16, 1, @CustomerId);
             ROLLBACK TRANSACTION;
             RETURN;
         END;
 
         IF NOT EXISTS (SELECT 1 FROM @Lines)
-        {
+        BEGIN
             RAISERROR('La orden %s no tiene lineas de detalle.', 16, 1, @ExternalRef);
             ROLLBACK TRANSACTION;
             RETURN;
@@ -88,7 +89,7 @@ BEGIN
             LEFT JOIN dbo.Products p ON p.Id = l.ProductId
             WHERE p.Id IS NULL
         )
-        {
+        BEGIN
             RAISERROR('Alguna linea de la orden %s referencia un producto inexistente.', 16, 1, @ExternalRef);
             ROLLBACK TRANSACTION;
             RETURN;
@@ -136,7 +137,7 @@ BEGIN
     END TRY
     BEGIN CATCH
         IF XACT_STATE() <> 0
-        {
+        BEGIN
             ROLLBACK TRANSACTION;
         END;
 

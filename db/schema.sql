@@ -6,9 +6,7 @@
                 Tablas, indices y vista de soporte a los reportes.
 
    Motor      : SQL Server 2019 o superior.
-   Ejecucion  : se aplica una sola vez sobre una base vacia.
-                Con docker compose se aplica solo al crear el contenedor,
-                porque el script queda montado en /docker-entrypoint-initdb.d.
+   Docker Compose aplica este archivo mediante db/init.sh.
 
    Reglas de negocio:
      - Code (cliente), Sku (producto) y ExternalRef (orden) son claves naturales

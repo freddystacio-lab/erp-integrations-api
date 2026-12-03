@@ -22,5 +22,9 @@ public sealed class FakeSalesOrderRepository : ISalesOrderRepository
         Task.FromResult(_orders.FirstOrDefault(order => order.Id == id));
 
     /// <inheritdoc />
-    public void Add(SalesOrder order) => _orders.Add(order);
+    public Task<SalesOrder?> InsertOrGetExistingAsync(SalesOrder order, CancellationToken cancellationToken)
+    {
+        _orders.Add(order);
+        return Task.FromResult<SalesOrder?>(null);
+    }
 }

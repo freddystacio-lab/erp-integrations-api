@@ -3,6 +3,9 @@ using System.Net.Http.Json;
 using ErpIntegrations.Application.Dtos;
 using ErpIntegrations.Application.Integrations;
 using ErpIntegrations.IntegrationTests.Infrastructure;
+using ErpIntegrations.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using FluentAssertions;
 using Microsoft.AspNetCore.Mvc;
 using Xunit;
@@ -36,6 +39,63 @@ public sealed class SyncControllerTests : IClassFixture<ApiFactory>
             new { sku, qty = 3, price = 1990m, discPct = 0m }
         }
     };
+
+    [Fact]
+    public async Task Reenvio_RecuperaAcusePendiente_YGuardaConfirmacion()
+    {
+        _factory.ErpClient.Reset();
+        var reference = $"ACK-{Guid.NewGuid():N}";
+        var payload = CrearPayload(reference);
+        _factory.ErpClient.AcknowledgementException = new ErpRequestException("Acuse rechazado", 409);
+        try
+        {
+            var first = await _client.PostAsJsonAsync("/api/sync/orders", payload);
+            first.StatusCode.Should().Be(HttpStatusCode.Created);
+            var pending = await first.Content.ReadFromJsonAsync<SalesOrderResponse>();
+            pending!.Status.Should().Be("Synced");
+
+            _factory.ErpClient.AcknowledgementException = null;
+            var second = await _client.PostAsJsonAsync("/api/sync/orders", payload);
+            second.StatusCode.Should().Be(HttpStatusCode.OK);
+            var recovered = await second.Content.ReadFromJsonAsync<SalesOrderResponse>();
+            recovered!.Id.Should().Be(pending.Id);
+            recovered.Acknowledged.Should().BeTrue();
+            var stored = await _client.GetFromJsonAsync<SalesOrderResponse>($"/api/sync/orders/{reference}");
+            stored!.Status.Should().Be("Confirmed");
+        }
+        finally
+        {
+            _factory.ErpClient.Reset();
+        }
+    }
+
+    [Fact]
+    public async Task ProductoRechazado_RegistraSoloElFallo()
+    {
+        _factory.ErpClient.Reset();
+        var reference = $"REJ-{Guid.NewGuid():N}";
+        _factory.ErpClient.Customers["CLI-TEST"] = new ErpCustomerData { Code = "CLI-TEST", Name = "Demo" };
+        _factory.ErpClient.ProductException = new ErpRequestException("Rechazado", 403);
+        try
+        {
+            var response = await _client.PostAsJsonAsync("/api/sync/orders", new
+            {
+                orderNo = reference, custCode = "CLI-TEST", orderDate = "2026-11-20", curr = "CLP",
+                items = new[] { new { sku = "SKU-TEST", qty = 1, price = 10m } }
+            });
+            response.StatusCode.Should().Be(HttpStatusCode.BadGateway);
+            using var scope = _factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ErpDbContext>();
+            (await db.Customers.AnyAsync(c => c.Code == "CLI-TEST")).Should().BeFalse();
+            (await db.IntegrationFailures.CountAsync(f => f.ExternalRef == reference && f.HttpStatusCode == 403))
+                .Should().Be(1);
+        }
+        finally
+        {
+            _factory.ErpClient.Reset();
+            _factory.ErpClient.Customers.Remove("CLI-TEST");
+        }
+    }
 
     [Fact]
     public async Task PostSyncOrder_ConOrdenNueva_Retorna201YLaOrdenQuedaConsultable()

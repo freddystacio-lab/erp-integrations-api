@@ -69,16 +69,15 @@ public sealed class OrderSyncService : IOrderSyncService
 
         var externalRef = request.OrderNumber?.Trim() ?? string.Empty;
 
+        var payload = SerializePayload(request);
+
         // 1. Idempotencia: el ERP reenvia la orden cuando no recibe el acuse.
         //    Si ya existe, se devuelve la orden persistida en vez de duplicarla.
         var existing = await _orders.GetByExternalRefAsync(externalRef, cancellationToken);
         if (existing is not null)
         {
-            return OperationResult<SalesOrderResponse>.Success(
-                ToResponse(existing, existing.Status is SalesOrderStatus.Confirmed, alreadyProcessed: true));
+            return await FinishAsync(existing, true, payload, cancellationToken);
         }
-
-        var payload = SerializePayload(request);
 
         // 2. Cliente del ERP. El ERP es el maestro: de el sale el estado real del cliente.
         ErpCustomerData erpCustomer;
@@ -102,7 +101,7 @@ public sealed class OrderSyncService : IOrderSyncService
                 ErrorCodes.Unprocessable,
                 $"El cliente '{request.CustomerCode}' no existe en el ERP.");
         }
-        catch (ErpTransientException ex)
+        catch (ErpException ex)
         {
             await RecordFailureAsync(
                 externalRef,
@@ -181,7 +180,7 @@ public sealed class OrderSyncService : IOrderSyncService
                     ErrorCodes.Unprocessable,
                     $"El SKU '{sku}' no existe en el catalogo del ERP.");
             }
-            catch (ErpTransientException ex)
+            catch (ErpException ex)
             {
                 await RecordFailureAsync(
                     externalRef,
@@ -245,8 +244,19 @@ public sealed class OrderSyncService : IOrderSyncService
         }
 
         order.MarkSynced();
-        _orders.Add(order);
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        var winner = await _orders.InsertOrGetExistingAsync(order, cancellationToken);
+        return await FinishAsync(winner ?? order, winner is not null, payload, cancellationToken);
+    }
+
+    private async Task<OperationResult<SalesOrderResponse>> FinishAsync(
+        SalesOrder order, bool alreadyProcessed, string? payload, CancellationToken cancellationToken)
+    {
+        if (order.Status != SalesOrderStatus.Synced)
+        {
+            return OperationResult<SalesOrderResponse>.Success(
+                ToResponse(order, order.Status == SalesOrderStatus.Confirmed, alreadyProcessed));
+        }
+
 
         // 6. Acuse de recibo al ERP. Si falla, la orden queda persistida y el fallo se registra:
         //    el ERP reenvia la orden y la idempotencia evita el duplicado.
@@ -265,15 +275,15 @@ public sealed class OrderSyncService : IOrderSyncService
         catch (ErpException ex)
         {
             await RecordFailureAsync(
-                externalRef,
+                order.ExternalRef,
                 "acuse-no-entregado",
                 ex.Message,
                 payload,
-                (ex as ErpTransientException)?.StatusCode,
+                ex.StatusCode,
                 cancellationToken);
         }
 
-        return OperationResult<SalesOrderResponse>.Success(ToResponse(order, acknowledged, alreadyProcessed: false));
+        return OperationResult<SalesOrderResponse>.Success(ToResponse(order, acknowledged, alreadyProcessed));
     }
 
     /// <inheritdoc />
@@ -308,8 +318,7 @@ public sealed class OrderSyncService : IOrderSyncService
             statusCode,
             _timeProvider.GetUtcNow().UtcDateTime);
 
-        _failures.Add(failure);
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await _failures.RecordAsync(failure, cancellationToken);
     }
 
     private static string? SerializePayload(ErpOrderRequest request)
