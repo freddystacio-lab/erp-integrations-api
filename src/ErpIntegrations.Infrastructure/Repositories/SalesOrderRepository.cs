@@ -21,7 +21,6 @@ public sealed class SalesOrderRepository : ISalesOrderRepository
         string externalRef,
         CancellationToken cancellationToken) =>
         await _dbContext.SalesOrders
-            .AsNoTracking()
             .Include(order => order.Customer)
             .Include(order => order.Lines)
             .ThenInclude(line => line.Product)
@@ -37,5 +36,25 @@ public sealed class SalesOrderRepository : ISalesOrderRepository
             .FirstOrDefaultAsync(order => order.Id == id, cancellationToken);
 
     /// <inheritdoc />
-    public void Add(SalesOrder order) => _dbContext.SalesOrders.Add(order);
+    public async Task<SalesOrder?> InsertOrGetExistingAsync(SalesOrder order, CancellationToken cancellationToken)
+    {
+        _dbContext.SalesOrders.Add(order);
+        try
+        {
+            await _dbContext.SaveChangesAsync(cancellationToken);
+            return null;
+        }
+        catch (DbUpdateException)
+        {
+            // EF revierte la transacción. Recargar el grafo ganador sin cambios pendientes.
+            _dbContext.ChangeTracker.Clear();
+            var winner = await GetByExternalRefAsync(order.ExternalRef, cancellationToken);
+            if (winner is null)
+            {
+                throw;
+            }
+
+            return winner;
+        }
+    }
 }

@@ -14,7 +14,11 @@ public sealed class FakeIntegrationFailureRepository : IIntegrationFailureReposi
     public IReadOnlyCollection<IntegrationFailure> Items => _failures;
 
     /// <inheritdoc />
-    public void Add(IntegrationFailure failure) => _failures.Add(failure);
+    public Task RecordAsync(IntegrationFailure failure, CancellationToken cancellationToken)
+    {
+        _failures.Add(failure);
+        return Task.CompletedTask;
+    }
 
     /// <inheritdoc />
     public Task<IReadOnlyList<IntegrationFailure>> ListAsync(int take, CancellationToken cancellationToken) =>

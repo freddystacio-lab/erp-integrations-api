@@ -1,59 +1,49 @@
-# Levanta la API y SQL Server 2022 en un solo comando.
-#
-#   docker compose up --build
-#
-# Los scripts de db/ quedan montados en /docker-entrypoint-initdb.d: la imagen
-# de SQL Server los ejecuta sola la primera vez que se crea el contenedor.
-# Por eso el volumen con los datos no se borra al hacer docker compose down:
-# usa "docker compose down -v" solo si quieres empezar de cero.
-
 services:
   sqlserver:
     image: mcr.microsoft.com/mssql/server:2022-latest
-    container_name: erp-integrations-sqlserver
     environment:
       ACCEPT_EULA: "Y"
-      # Placeholder, no es una credencial real. Para tu propia maquina define
-      # MSSQL_SA_PASSWORD en un archivo .env (ignorado por git).
-      MSSQL_SA_PASSWORD: "${MSSQL_SA_PASSWORD:-YourStrong!Passw0rd}"
-      MSSQL_PID: "Developer"
-    ports:
-      - "1433:1433"
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: "${MSSQL_SA_PASSWORD:-LocalDemo!Pass123}"
     volumes:
-      - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
-      - ./db/procedures/usp_GetOrdersByDateRange.sql:/docker-entrypoint-initdb.d/02-usp_GetOrdersByDateRange.sql:ro
-      - ./db/procedures/usp_GetCustomerSummary.sql:/docker-entrypoint-initdb.d/03-usp_GetCustomerSummary.sql:ro
-      - ./db/procedures/usp_InsertOrderWithLines.sql:/docker-entrypoint-initdb.d/04-usp_InsertOrderWithLines.sql:ro
-      - ./db/seed.sql:/docker-entrypoint-initdb.d/05-seed.sql:ro
       - sqlserver-data:/var/opt/mssql
     healthcheck:
-      test:
-        [
-          "CMD-SHELL",
-          "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -Q 'SELECT 1' || exit 1",
-        ]
-      interval: 10s
+      test: ["CMD-SHELL", "SQLCMDPASSWORD=\"$$MSSQL_SA_PASSWORD\" /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -Q 'SELECT 1'"]
+      interval: 5s
       timeout: 5s
-      retries: 12
-      start_period: 30s
+      retries: 30
 
-  api:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: erp-integrations-api
+  init:
+    image: mcr.microsoft.com/mssql-tools:latest
     depends_on:
       sqlserver:
         condition: service_healthy
     environment:
-      ASPNETCORE_ENVIRONMENT: "Production"
-      ASPNETCORE_URLS: "http://+:8080"
-      ConnectionStrings__Default: "Server=sqlserver,1433;Database=ErpIntegrations;User Id=sa;Password=${MSSQL_SA_PASSWORD:-YourStrong!Passw0rd};TrustServerCertificate=True;Encrypt=False"
-      Database__Provider: "SqlServer"
-      Erp__BaseUrl: "${ERP_BASE_URL:-http://host.docker.internal:8080/erp/}"
-      Erp__ApiKey: "${ERP_API_KEY:-CHANGE_ME}"
+      SQLCMDPASSWORD: "${MSSQL_SA_PASSWORD:-LocalDemo!Pass123}"
+    volumes:
+      - ./db:/db:ro
+    entrypoint: ["/bin/sh", "/db/init.sh"]
+
+  erp-demo:
+    image: python:3.12-alpine
+    volumes:
+      - ./demo/erp.py:/demo/erp.py:ro
+    command: ["python", "/demo/erp.py"]
+
+  api:
+    build: .
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      erp-demo:
+        condition: service_started
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__Default: "Server=sqlserver;Database=ErpIntegrations;User Id=sa;Password=${MSSQL_SA_PASSWORD:-LocalDemo!Pass123};TrustServerCertificate=True"
+      Database__Provider: SqlServer
+      Erp__BaseUrl: http://erp-demo:8000/
     ports:
-      - "8080:8080"
+      - "127.0.0.1:${DEMO_PORT:-8080}:8080"
 
 volumes:
   sqlserver-data:

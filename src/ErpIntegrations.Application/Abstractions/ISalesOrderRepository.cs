@@ -19,7 +19,7 @@ public interface ISalesOrderRepository
     /// <returns>La orden o <c>null</c> si no existe.</returns>
     Task<SalesOrder?> GetByIdAsync(int id, CancellationToken cancellationToken);
 
-    /// <summary>Agrega una orden al contexto de persistencia. No guarda cambios.</summary>
+    /// <summary>Guarda la orden o devuelve la orden ganadora de una entrega paralela.</summary>
     /// <param name="order">Orden a agregar.</param>
-    void Add(SalesOrder order);
+    Task<SalesOrder?> InsertOrGetExistingAsync(SalesOrder order, CancellationToken cancellationToken);
 }

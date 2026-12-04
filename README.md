@@ -7,7 +7,6 @@
 ![Licencia](https://img.shields.io/badge/licencia-MIT-blue)
 ![.NET](https://img.shields.io/badge/.NET-8.0-512BD4?logo=dotnet&logoColor=white)
 ![SQL Server](https://img.shields.io/badge/SQL%20Server-2019-CC2927?logo=microsoftsqlserver&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-49%20en%20verde-4C1)
 
 ## 📖 Descripción
 
@@ -24,7 +23,7 @@ registra el fallo con su payload y responde `502` en vez de perder la informaci�
 **Hoy incluye:** endpoints REST de clientes y productos con paginación y validación,
 recepción idempotente de órdenes, mapeo explícito del payload ajeno, reintentos con
 backoff exponencial, bitácora de fallos, stored procedures de T-SQL para reportes,
-49 tests automatizados y Docker Compose para levantar todo con un comando.
+Tests automatizados y Docker Compose para levantar todo con un comando.
 
 ## 📊 Estado del proyecto
 
@@ -77,22 +76,58 @@ levanta SQL Server 2022 y aplica `db/schema.sql` y `db/seed.sql` automáticament
 - .NET SDK 8
 - SQL Server 2019+ **o** Docker (para el modo completo con stored procedures)
 
-### Opción A — con Docker (SQL Server real)
+### Opción A — demo local con SQL Server 2022 y ERP ficticio
+
+Desde la raíz de esta rama, con Docker Compose y un puerto 8080 libre, usa un
+nombre de proyecto nuevo. Conserva ese nombre en la sesión para reutilizar solo
+el volumen de esta demo.
 
 ```bash
-# 1. Clonar
-git clone https://github.com/freddystacio-lab/erp-integrations-api.git
-cd erp-integrations-api
-
-# 2. Levantar SQL Server + API (el esquema y los datos de ejemplo se aplican solos)
-docker compose up --build
-
-# 3. Abrir
-# http://localhost:8080/swagger
+export COMPOSE_PROJECT_NAME="erp-demo-$(date +%s)"
+docker compose up --build -d
+docker compose ps -a
+curl -fsS http://localhost:8080/health
 ```
 
-La primera vez, el contenedor de SQL Server ejecuta `db/schema.sql`, los tres stored
-procedures de `db/procedures/` y `db/seed.sql`.
+El servicio `init` espera a SQL Server, crea o selecciona `ErpIntegrations` y
+aplica esquema, tres procedimientos y semilla en una transacción. Sale con código
+0 antes de iniciar la API. Una marca en esa misma transacción permite reiniciar.
+Swagger está en http://localhost:8080/swagger. Solo la API publica un puerto, en
+loopback. El simulador HTTP vive en la red de Compose y atiende al cliente
+`CLI-DEMO`, el producto `SKU-DEMO` y los acuses.
+
+```bash
+enviar() { curl -sS -w '\nHTTP %{http_code}\n' -H 'Content-Type: application/json'   --data-binary @- http://localhost:8080/api/sync/orders; }
+enviar < demo/order.json
+enviar < demo/order.json
+sed 's/DEMO-2001/ACK-2001/' demo/order.json | enviar
+sed 's/DEMO-2001/ACK-2001/' demo/order.json | enviar
+curl -sS http://localhost:8080/api/sync/orders/ACK-2001
+```
+
+| Envío | HTTP esperado | Qué observar |
+|---|---|---|
+| Primer `DEMO-2001` | 201 | `Confirmed`, total 5373 CLP |
+| Segundo `DEMO-2001` | 200 | Mismo ID, `alreadyProcessed: true` |
+| Primer `ACK-2001` | 201 | El simulador rechaza el primer acuse de cada referencia nueva con prefijo `ACK-`. Queda `Synced` con `acknowledged: false`. |
+| Segundo `ACK-2001` | 200 | Mismo ID, nuevo acuse y estado `Confirmed` persistido |
+
+Con Python 3, `python3 demo/check_http.py` comprueba el reenvío paralelo y la
+recuperación de acuse por HTTP con referencias nuevas en cada ejecución.
+
+Para la entrevista, sigue una referencia desde el POST hasta su línea en SQL.
+La transacción guarda el pedido y sus líneas antes de llamar al ERP. La clave
+única protege ante entregas simultáneas. El receptor del acuse debe aceptar
+repeticiones de la misma referencia e ID local si se pierde la respuesta HTTP.
+La bitácora guarda los fallos con un contexto independiente.
+
+Para probar el alta transaccional, el índice único y los dos reportes sobre
+datos ficticios, ejecuta el siguiente script. Revierte su pedido al terminar.
+
+```bash
+docker compose exec -T sqlserver sh -c 'SQLCMDPASSWORD="$MSSQL_SA_PASSWORD" /opt/mssql-tools18/bin/sqlcmd -C -b -S localhost -U sa -d ErpIntegrations' < demo/check.sql
+docker compose down
+```
 
 ### Opción B — sin Docker (modo demo con SQLite)
 
@@ -131,12 +166,12 @@ En Docker las mismas claves se pasan como variables de entorno
 ### Aplicar los scripts de base de datos a mano
 
 ```bash
-# Con sqlcmd (SQL Server Tools)
-sqlcmd -S localhost -U sa -P '<PASSWORD>' -i db/schema.sql
-sqlcmd -S localhost -U sa -P '<PASSWORD>' -i db/procedures/usp_GetOrdersByDateRange.sql
-sqlcmd -S localhost -U sa -P '<PASSWORD>' -i db/procedures/usp_GetCustomerSummary.sql
-sqlcmd -S localhost -U sa -P '<PASSWORD>' -i db/procedures/usp_InsertOrderWithLines.sql
-sqlcmd -S localhost -U sa -P '<PASSWORD>' -i db/seed.sql
+# Con sqlcmd y la base ErpIntegrations creada previamente
+sqlcmd -d ErpIntegrations -S localhost -U sa -P '<PASSWORD>' -i db/schema.sql
+sqlcmd -d ErpIntegrations -S localhost -U sa -P '<PASSWORD>' -i db/procedures/usp_GetOrdersByDateRange.sql
+sqlcmd -d ErpIntegrations -S localhost -U sa -P '<PASSWORD>' -i db/procedures/usp_GetCustomerSummary.sql
+sqlcmd -d ErpIntegrations -S localhost -U sa -P '<PASSWORD>' -i db/procedures/usp_InsertOrderWithLines.sql
+sqlcmd -d ErpIntegrations -S localhost -U sa -P '<PASSWORD>' -i db/seed.sql
 ```
 
 ## 📡 Endpoints
@@ -155,48 +190,6 @@ sqlcmd -S localhost -U sa -P '<PASSWORD>' -i db/seed.sql
 Los errores se responden siempre con `ProblemDetails` (RFC 9457) más una extensión
 `errorCode` con un valor estable (`not_found`, `conflict`, `unprocessable_entity`,
 `upstream_unavailable`).
-
-### Ejemplo: recepción de una orden
-
-```bash
-curl -X POST http://localhost:5080/api/sync/orders \
-  -H 'Content-Type: application/json' \
-  -d '{
-        "orderNo": "ERP-1001",
-        "custCode": "CLI-001",
-        "orderDate": "2026-11-20T10:00:00Z",
-        "curr": "CLP",
-        "items": [{ "sku": "SKU-100", "qty": 3, "price": 1990, "discPct": 10 }]
-      }'
-```
-
-```json
-{
-  "id": 1,
-  "externalRef": "ERP-1001",
-  "customerCode": "CLI-001",
-  "customerName": "Comercial Los Andes Ltda.",
-  "status": "Confirmed",
-  "total": 5373.00,
-  "currency": "CLP",
-  "createdAt": "2026-11-20T10:00:00Z",
-  "acknowledged": true,
-  "alreadyProcessed": false,
-  "lines": [
-    {
-      "sku": "SKU-100",
-      "productName": "Servicio mensual de soporte",
-      "quantity": 3,
-      "unitPrice": 1990.00,
-      "discountPercent": 10.00,
-      "lineTotal": 5373.00
-    }
-  ]
-}
-```
-
-Si se envía **el mismo `orderNo`** otra vez, la respuesta es `200` con
-`"alreadyProcessed": true` y **no** se crea una orden duplicada.
 
 ## 🧩 La capa de integración
 
@@ -243,8 +236,8 @@ erp-integrations-api/
 │   ├── ErpIntegrations.Domain/            # entidades, reglas de negocio, excepciones
 │   └── ErpIntegrations.Infrastructure/    # EF, repositorios, cliente HTTP del ERP
 ├── tests/
-│   ├── ErpIntegrations.UnitTests/         # 31 tests: dominio, mapeo, servicios, reintentos
-│   └── ErpIntegrations.IntegrationTests/  # 18 tests: endpoints HTTP contra la API real
+│   ├── ErpIntegrations.UnitTests/         # dominio, mapeo, servicios, reintentos
+│   └── ErpIntegrations.IntegrationTests/  # endpoints HTTP contra la API real
 ├── db/
 │   ├── schema.sql                         # tablas, índices, vistas
 │   ├── procedures/                        # stored procedures (uno por archivo)
@@ -277,7 +270,7 @@ Las dependencias entre capas van en un solo sentido: `Domain` no referencia nada
   índices no clustered y vista de reporte.
 - **API REST con contrato claro**: validación de entrada, paginación acotada,
   `ProblemDetails` en todos los errores y documentación OpenAPI.
-- **Tests que prueban comportamiento**: 49 tests, sin librería de mocking (fakes escritos
+- **Tests que prueban comportamiento**: sin librería de mocking (fakes escritos
   a mano) y con la API real levantada en los tests de integración.
 - **Arquitectura en capas**: el dominio no depende del framework y se puede testear solo.
 
@@ -294,22 +287,11 @@ Las dependencias entre capas van en un solo sentido: `Domain` no referencia nada
 ## ✅ Verificación
 
 ```bash
-dotnet build                          # compila sin errores ni avisos
-dotnet test                           # 49 tests en verde
-dotnet format --verify-no-changes     # formato limpio
+dotnet test ErpIntegrations.sln
 ```
 
-| Métrica | Valor |
-|---|---|
-| Tests | 49 (31 unitarios + 18 de integración), 100 % en verde |
-| Errores de compilación | 0 |
-| Avisos de compilación | 0 |
-| Cobertura de líneas del código de aplicación | 60,7 % (coverlet, sin contar los ensamblados de test) |
-
-```bash
-# Medir la cobertura
-dotnet test --collect:"XPlat Code Coverage" --results-directory .coverage
-```
+Los tests de integración usan SQLite en memoria. La comprobación SQL y el
+recorrido HTTP de la opción A usan el motor SQL Server del proyecto Compose.
 
 ## 🤖 Herramientas de IA utilizadas
 

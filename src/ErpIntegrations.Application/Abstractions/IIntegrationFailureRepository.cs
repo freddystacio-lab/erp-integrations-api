@@ -7,9 +7,9 @@ namespace ErpIntegrations.Application.Abstractions;
 /// </summary>
 public interface IIntegrationFailureRepository
 {
-    /// <summary>Agrega un fallo al contexto de persistencia. No guarda cambios.</summary>
+    /// <summary>Guarda solo el fallo en una unidad de trabajo independiente.</summary>
     /// <param name="failure">Fallo a registrar.</param>
-    void Add(IntegrationFailure failure);
+    Task RecordAsync(IntegrationFailure failure, CancellationToken cancellationToken);
 
     /// <summary>Devuelve los fallos mas recientes, del mas nuevo al mas antiguo.</summary>
     /// <param name="take">Cantidad maxima de fallos a devolver.</param>

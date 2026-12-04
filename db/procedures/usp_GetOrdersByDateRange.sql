@@ -37,10 +37,8 @@ BEGIN
     DECLARE @FechaHasta DATE = COALESCE(@Hasta, CAST(GETDATE() AS DATE));
 
     IF @FechaDesde > @FechaHasta
-    {
-        RAISERROR('La fecha inicial (%s) no puede ser posterior a la fecha final (%s).',
-                  16, 1, @FechaDesde, @FechaHasta);
-        RETURN;
+    BEGIN
+        THROW 50001, 'La fecha inicial no puede ser posterior a la fecha final.', 1;
     END;
 
     ;WITH OrdenesEnRango AS
@@ -67,7 +65,7 @@ BEGIN
         e.CustomerName,
         e.Status,
         e.Currency,
-        l.Sku,
+        p.Sku,
         l.Quantity,
         l.UnitPrice,
         l.DiscountPercent,
@@ -75,6 +73,7 @@ BEGIN
         SUM(l.LineTotal) OVER (PARTITION BY e.Id) AS OrderTotal
     FROM OrdenesEnRango e
     INNER JOIN dbo.SalesOrderLines l ON l.SalesOrderId = e.Id
+    INNER JOIN dbo.Products p ON p.Id = l.ProductId
     ORDER BY e.CreatedAt DESC, e.ExternalRef, l.Id;
 END;
 GO

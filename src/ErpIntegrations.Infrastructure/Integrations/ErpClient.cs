@@ -15,8 +15,6 @@ namespace ErpIntegrations.Infrastructure.Integrations;
 /// </summary>
 public sealed class ErpClient : IErpClient
 {
-    private const int MaxBodyLength = 500;
-
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     private readonly HttpClient _httpClient;
@@ -62,7 +60,7 @@ public sealed class ErpClient : IErpClient
                         (int)response.StatusCode);
                 }
 
-                await EnsureSuccessAsync(response, $"cliente {code}", cancellationToken);
+                EnsureSuccess(response, $"cliente {code}");
                 return await ReadAsync<ErpCustomerData>(response, $"cliente {code}", cancellationToken);
             },
             $"lectura del cliente {code}",
@@ -90,7 +88,7 @@ public sealed class ErpClient : IErpClient
                         (int)response.StatusCode);
                 }
 
-                await EnsureSuccessAsync(response, $"producto {code}", cancellationToken);
+                EnsureSuccess(response, $"producto {code}");
                 return await ReadAsync<ErpProductData>(response, $"producto {code}", cancellationToken);
             },
             $"lectura del producto {code}",
@@ -125,7 +123,7 @@ public sealed class ErpClient : IErpClient
                         (int)response.StatusCode);
                 }
 
-                await EnsureSuccessAsync(response, $"acuse de la orden {reference}", cancellationToken);
+                EnsureSuccess(response, $"acuse de la orden {reference}");
                 return true;
             },
             $"acuse de la orden {reference}",
@@ -217,29 +215,26 @@ public sealed class ErpClient : IErpClient
     /// Traduce una respuesta no exitosa al tipo de excepcion correcto:
     /// 5xx es transitorio y se reintenta, el resto no se reintenta.
     /// </summary>
-    private static async Task EnsureSuccessAsync(
+    private static void EnsureSuccess(
         HttpResponseMessage response,
-        string resource,
-        CancellationToken cancellationToken)
+        string resource)
     {
         if (response.IsSuccessStatusCode)
         {
             return;
         }
 
-        var body = await response.Content.ReadAsStringAsync(cancellationToken);
         var status = (int)response.StatusCode;
-        var detail = Truncate(body);
 
         if (status >= 500)
         {
             throw new ErpTransientException(
-                $"El ERP respondio {status} al consultar {resource}. {detail}",
+                $"El ERP respondio {status} al consultar {resource}.",
                 status);
         }
 
         throw new ErpRequestException(
-            $"El ERP respondio {status} al consultar {resource}. {detail}",
+            $"El ERP respondio {status} al consultar {resource}.",
             status);
     }
 
@@ -262,19 +257,6 @@ public sealed class ErpClient : IErpClient
         {
             throw new ErpTransientException($"El ERP devolvio un JSON no valido para {resource}.", ex);
         }
-    }
-
-    private static string Truncate(string value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return string.Empty;
-        }
-
-        var singleLine = value.Replace('\r', ' ').Replace('\n', ' ').Trim();
-        return singleLine.Length <= MaxBodyLength
-            ? singleLine
-            : string.Concat(singleLine.AsSpan(0, MaxBodyLength), "...");
     }
 
     /// <summary>

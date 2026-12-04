@@ -5,9 +5,7 @@
    Descripcion: Datos de ejemplo para desarrollo. Todos los datos son
                 sinteticos: no hay clientes, correos, RUT ni productos reales.
 
-   Uso        : se ejecuta despues de schema.sql. En docker compose queda
-                montado en /docker-entrypoint-initdb.d y se aplica solo al
-                crear el contenedor por primera vez.
+   Docker Compose aplica este archivo mediante db/init.sh.
 
    Nota       : los precios son de ejemplo. No corresponden a ningun servicio
                 real ni a ninguna tarifa publicada.
